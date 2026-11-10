@@ -79,9 +79,12 @@ private static final int LIQUID_TOP = 2;   // 液体窗口上下留白
 ```java
 private static final int HEALTH_ROW_FROM_BOTTOM = 39;  // 原版血条行，别改
 private static final int HEART_ROW_STEP = 10;          // 原版一排状态图标高度，别改
-private static final int TEXT_GAP = 9;                 // 数值文本距条顶的距离
+private static final int SIGIL_OFFSET_Y = -2;          // 徽记上半露出条外 2px（骑在框上）
+private static final int TEXT_GAP = 15;                // 数值文本距条顶的距离，必须越过徽记露出的部分
 private static final boolean X_ALIGN_RIGHT = false;    // true = 贴屏幕右侧
 ```
+
+`SIGIL_OFFSET_Y` 改成 `0` 就是原来的"徽记完全嵌在条内"；改到 `-6` 会露出更多。
 
 `X_ALIGN_RIGHT = true` 是不与血条对齐、但能彻底避开聊天区域的选项。
 

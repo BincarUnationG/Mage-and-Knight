@@ -41,14 +41,19 @@ public final class EnergyHudRenderer {
 	private static final int LIQUID_H = BAR_H - LIQUID_TOP * 2;
 	/** 徽记贴图尺寸。 */
 	private static final int SIGIL_SIZE = 9;
+	/**
+	 * 徽记相对条顶边的纵向偏移：−2 → 徽记上半露出条外 2px，下沿探到液体窗口第 5 行，
+	 * 下方还剩 1 行液体可见。参考设计稿（vision/assets/.../像素风西幻魔力条UI.png）。
+	 */
+	private static final int SIGIL_OFFSET_Y = -2;
 
 	// ─ 位置 ─
 	/** 血条行顶边距屏幕底部：scaledHeight − 39。 */
 	private static final int HEALTH_ROW_FROM_BOTTOM = 39;
 	/** 一排状态图标的高度：心形 9px + 1px 缝。 */
 	private static final int HEART_ROW_STEP = 10;
-	/** 数值基线在条顶上方的距离（字体 8px 高 + 1px 间隙）。 */
-	private static final int TEXT_GAP = 9;
+	/** 数值距条顶边的距离：要越过露在条外的半截徽记（8px 字高 + 3px 间隙）。 */
+	private static final int TEXT_GAP = 15;
 	/** false = 居中（与血条对齐）；true = 靠屏幕右侧。 */
 	private static final boolean X_ALIGN_RIGHT = false;
 
@@ -116,15 +121,11 @@ public final class EnergyHudRenderer {
 
 		context.drawTexture(TEX_FRAME, x, y, 0.0F, 0.0F, BAR_W, BAR_H, BAR_W, BAR_H);
 
-		// 职业徽记
-		drawSigil(context, classType, mythic, x + BAR_W / 2 - SIGIL_SIZE / 2, y + (BAR_H - SIGIL_SIZE) / 2 + 1, alpha);
+		// 职业徽记：骑在条的上边框上，上半露出条外
+		drawSigil(context, classType, mythic, x + BAR_W / 2 - SIGIL_SIZE / 2, y + SIGIL_OFFSET_Y, alpha);
 
-		context.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-		context.drawTexture(TEX_FRAME, x, y, 0.0F, 0.0F, BAR_W, 1, BAR_W, BAR_H);
-		context.drawTexture(TEX_FRAME, x, y + BAR_H - 1, 0.0F, BAR_H - 1, BAR_W, 1, BAR_W, BAR_H);
+		// 数值：抬到露在条外的半截徽记之上
 		context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-
-		// 数值
 		TextRenderer textRenderer = client.textRenderer;
 		String label = current + " / " + max;
 		int labelX = x + BAR_W / 2 - textRenderer.getWidth(label) / 2;
