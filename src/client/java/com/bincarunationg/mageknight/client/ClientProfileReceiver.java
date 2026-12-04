@@ -1,5 +1,6 @@
 package com.bincarunationg.mageknight.client;
 
+import com.bincarunationg.mageknight.net.ProfileSnapshot;
 import com.bincarunationg.mageknight.net.ProfileSync;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -9,8 +10,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
  *
  * <p>注意事项：
  * <ol>
- *     <li>在<b>网络线程</b>上把所有字段读完，再切回客户端线程写缓存</li>
- *     <li>读取顺序必须与 {@link ProfileSync#send} 的写入顺序严格一致。</li>
+ *     <li>在<b>网络线程</b>上把整个包读成一个 {@link ProfileSnapshot}，再切回客户端线程写缓存</li>
+ *     <li>字段顺序由 {@link ProfileSnapshot#read} 统一负责，这里不再重复字段表。</li>
  * </ol>
  */
 public final class ClientProfileReceiver {
@@ -23,26 +24,8 @@ public final class ClientProfileReceiver {
 				 handler,
 				 buf,
 				 responseSender) -> {
-			// ─ 读取顺序 ─
-			boolean hasClass = buf.readBoolean();
-			int classOrdinal = buf.readVarInt();
-			int tier = buf.readVarInt();
-			int energy = buf.readVarInt();
-			int maxEnergy = buf.readVarInt();
-			int selectedSlot = buf.readVarInt();
-			int slotCount = buf.readVarInt();
-			int inspiration = buf.readVarInt();
-
-			client.execute(() -> ClientProfileCache.update(
-					hasClass,
-					classOrdinal,
-					tier,
-					energy,
-					maxEnergy,
-					selectedSlot,
-					slotCount,
-					inspiration)
-			);
+			ProfileSnapshot snapshot = ProfileSnapshot.read(buf);
+			client.execute(() -> ClientProfileCache.update(snapshot));
 		});
 	}
 }

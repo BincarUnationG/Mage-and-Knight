@@ -42,13 +42,6 @@ loom {
 	}
 }
 
-fabricApi {
-	configureDataGeneration {
-		client = true
-		modId = "mage-and-knight"
-	}
-}
-
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -57,6 +50,39 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// 单元测试：只测纯规则与编解码，不启动游戏
+	testImplementation platform("org.junit:junit-bom:5.10.2")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+	useJUnitPlatform()
+}
+
+// 主源集不许引用客户端类：服务端加载不到 client 源集，引入即崩。
+tasks.register("checkMainDoesNotReferenceClient") {
+	group = "verification"
+	description = "禁止 src/main 引用 com.bincarunationg.mageknight.client"
+
+	def mainSources = fileTree("src/main/java") { include "**/*.java" }
+	inputs.files(mainSources)
+	doLast {
+		def offenders = []
+		mainSources.each { file ->
+			if (file.getText("UTF-8").contains("com.bincarunationg.mageknight.client")) {
+				offenders << file.path
+			}
+		}
+		if (!offenders.isEmpty()) {
+			throw new GradleException("src/main 不能引用客户端包，违规文件：\n" + offenders.join("\n"))
+		}
+	}
+}
+
+tasks.named("check") {
+	dependsOn("checkMainDoesNotReferenceClient")
 }
 
 processResources {

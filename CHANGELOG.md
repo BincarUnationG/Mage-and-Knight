@@ -35,7 +35,7 @@
 - `PlayerProfile` 玩家数据容器，通过 Mixin 挂到 `PlayerEntity` 上（`@Unique mk$profile`）
 - NBT 持久化：嵌套复合标签 `mk_profile`，7 个字段（职业 / 位阶 / 经验 / 能量 / 灵感 / 选中槽位 / 数据版本）
 - 数据版本号 `DATA_VERSION = 2`，为后续结构变更预留
-- 重生、换维度时自动拷贝数据（`ServerPlayerEvents.COPY_FROM`）
+- 重生时自动拷贝数据（`ServerPlayerEvents.COPY_FROM`；换维度在原版 1.20.1 是原地换世界、不新建实体，不需要拷贝）
 - 启动自检：Mixin 未生效时日志直接报错，避免后续 `ClassCastException` 难查
 
 **规则层（第二批）**

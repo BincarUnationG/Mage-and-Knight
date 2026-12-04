@@ -22,11 +22,28 @@ public final class TierTable {
 		100  // 9 阶
 	};
 
-	/** 法术位基础数量。*/
+	/** 法师的「法术位」基础数量（面板与指令里对骑士不叫这个名字）。*/
 	private static final int[] MAGE_SLOTS = {6, 6, 5, 5, 4, 4, 3, 3, 2, 1};
 
-	/** 肌肉记忆槽位基础数量。*/
+	/** 骑士的「反射位」基础数量（内部沿用肌肉记忆的说法）。*/
 	private static final int[] KNIGHT_SLOTS = {5, 5, 4, 4, 3, 3, 2, 2, 1, 0};
+
+	/**
+	 * 从该阶升到下一阶所需的经验（熟练度）上限，满了才有资格进阶。
+	 * <p>下标 = 当前阶；0 阶已是顶点，上限为 0。跨境界的两步（5→4、3→2）刻意更陡。</p>
+	 */
+	private static final long[] EXP_CAP = {
+		0L,      // 0 阶：已到顶
+		12000L,  // 1 → 0
+		9000L,   // 2 → 1
+		6500L,   // 3 → 2（进阶传说 → 神话）
+		4500L,   // 4 → 3
+		3000L,   // 5 → 4（进凡尘 → 传说）
+		2000L,   // 6 → 5
+		1400L,   // 7 → 6
+		1000L,   // 8 → 7
+		700L     // 9 → 8
+	};
 
 	private TierTable() {
 	}
@@ -49,6 +66,14 @@ public final class TierTable {
 		}
 		int[] table = (type == ClassType.MAGE) ? MAGE_SLOTS : KNIGHT_SLOTS;
 		return table[clampTier(tier)];
+	}
+
+	/**
+	 * 该阶升到下一阶所需的经验上限；0 阶（顶点）返回 0，表示不再需要经验。
+	 * <p>经验本身不自动升阶，攒满后还要靠仪式或物品触发进阶。</p>
+	 */
+	public static long expCap(int tier) {
+		return EXP_CAP[clampTier(tier)];
 	}
 
 	/** 把位阶夹回合法区间；每次写入或读到旧值后都应该调用一次。 */

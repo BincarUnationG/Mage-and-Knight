@@ -1,38 +1,34 @@
 package com.bincarunationg.mageknight.profile;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtString;
 
-/**
- * 玩家数据容器
- *
- * <p><b>这是一个纯数据对象</b>：不持有 {@code PlayerEntity} 引用，也不写任何玩法规则。
- * 派生值（境界、能量上限、槽位数量……）全部放在 {@code rule} 包里用静态方法算，
- * 需要读装备时再传入 player 参数。
- *
- * <p>加字段的标准动作只有三步：
- * <ol>
- *     <li>在这里加一个字段（并想清楚它是持久 / 运行时 / 派生）；</li>
- *     <li>{@link #toNbt()} 与 {@link #fromNbt} 各加一行；</li>
- *     <li>需要给客户端看的话，再动同步包（{@code net.ProfileSync}）。</li>
- * </ol>
- */
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public final class PlayerProfile {
-	/** 数据版本。*/
-	public static final int DATA_VERSION = 2;
+	/** 数据版本。v3 起加入槽位内容与已学能力。*/
+	public static final int DATA_VERSION = 3;
 
 	/** 位阶的默认值。*/
 	public static final int TIER_DEFAULT = 9;
 	public static final int TIER_MIN = 0;
 	public static final int TIER_MAX = 9;
 
-	/**
-	 * 基础槽位数
-	 * <p>实际数量见 {@code rule.EnergyRules#slotCount}。</p>
-	 */
+	/** 基础槽位数；实际可用数量见 {@code EnergyRules#slotCount}。 */
 	public static final int BASE_SLOT_COUNT = 6;
 
-	/** 预置槽位数组的容量。 */
+	/** 预置槽位数组的容量。0+1+1+2+2+3+3+4+4 */
 	public static final int SLOT_CAPACITY = 16;
 
 	// ─ NBT 键名 ─
@@ -43,6 +39,12 @@ public final class PlayerProfile {
 	private static final String KEY_ENERGY = "mk_energy";
 	private static final String KEY_INSPIRATION = "mk_inspiration";
 	private static final String KEY_SELECTED_SLOT = "mk_selected_slot";
+	private static final String KEY_SLOTS = "mk_slots";
+	private static final String KEY_LEARNED = "mk_learned";
+	private static final String KEY_INCANTATIONS = "mk_incantations";
+	private static final String KEY_GESTURES = "mk_gestures";
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(PlayerProfile.class);
 
 	private ClassType classType = ClassType.NONE;
 	private int tier = TIER_DEFAULT;
@@ -50,6 +52,22 @@ public final class PlayerProfile {
 	private int energy;
 	private int inspiration;
 	private int selectedSlot;
+
+	/** 槽位内容：下标 = 槽位号，{@code ""} = 空。长度恒定，与位阶无关。 */
+	private final String[] slots = new String[SLOT_CAPACITY];
+
+	/** 已学会的能力 id。 */
+	private final Set<String> learned = new LinkedHashSet<>();
+
+	/** 能力 id → 咒语文本（法师渠道）。 */
+	private final Map<String, String> incantations = new LinkedHashMap<>();
+
+	/** 能力 id → 手势按键序列（法师渠道）。 */
+	private final Map<String, List<String>> gestures = new LinkedHashMap<>();
+
+	public PlayerProfile() {
+		clearSlots();
+	}
 
 	// ─ 读取操作 ─
 
@@ -83,15 +101,123 @@ public final class PlayerProfile {
 		return selectedSlot;
 	}
 
-	// ─ 写入操作（仅服务端） ─
+	/** 当前选中槽位里的能力 id；空槽返回空串。 */
+	public String selectedAbility() {
+		return slotAbility(selectedSlot);
+	}
+
+	// ─ 槽位内容 ─
+
+	/** 取指定槽位的能力 id；越界或空槽返回空串。 */
+	public String slotAbility(int index) {
+		if (index < 0 || index >= SLOT_CAPACITY) {
+			return "";
+		}
+		return slots[index];
+	}
+
+	/** 写入槽位内容；{@code null}/空白视为清空。下标越界静默忽略。 */
+	public void setSlot(int index, String abilityId) {
+		if (index < 0 || index >= SLOT_CAPACITY) {
+			return;
+		}
+		slots[index] = normalizeId(abilityId);
+	}
+
+	public void clearSlot(int index) {
+		setSlot(index, "");
+	}
+
+	/** 清空全部槽位。 */
+	public void clearSlots() {
+		for (int i = 0; i < SLOT_CAPACITY; i++) {
+			slots[i] = "";
+		}
+	}
+
+	// ─ 已学能力 ─
+
+	public boolean isLearned(String abilityId) {
+		return learned.contains(normalizeId(abilityId));
+	}
+
+	/** 学会一个能力；空 id 忽略。 */
+	public void learn(String abilityId) {
+		String id = normalizeId(abilityId);
+		if (!id.isEmpty()) {
+			learned.add(id);
+		}
+	}
+
+	/** 忘掉一个能力；对应槽位与绑定一并清掉，避免留下悬空引用。 */
+	public void forget(String abilityId) {
+		String id = normalizeId(abilityId);
+		if (id.isEmpty()) {
+			return;
+		}
+		learned.remove(id);
+		incantations.remove(id);
+		gestures.remove(id);
+		for (int i = 0; i < SLOT_CAPACITY; i++) {
+			if (slots[i].equals(id)) {
+				slots[i] = "";
+			}
+		}
+	}
+
+	/** 已学会的能力 id（只读视图）。 */
+	public Set<String> learned() {
+		return Collections.unmodifiableSet(learned);
+	}
+
+	// ─ 咒语 / 手势 ─
+
+	public String incantation(String abilityId) {
+		return incantations.getOrDefault(normalizeId(abilityId), "");
+	}
+
+	public void setIncantation(String abilityId, String text) {
+		String id = normalizeId(abilityId);
+		if (id.isEmpty()) {
+			return;
+		}
+		String value = (text == null) ? "" : text.trim();
+		if (value.isEmpty()) {
+			incantations.remove(id);
+		} else {
+			incantations.put(id, value);
+		}
+	}
+
+	public List<String> gesture(String abilityId) {
+		return List.copyOf(gestures.getOrDefault(normalizeId(abilityId), List.of()));
+	}
+
+	public void setGesture(String abilityId, List<String> keys) {
+		String id = normalizeId(abilityId);
+		if (id.isEmpty()) {
+			return;
+		}
+		if (keys == null || keys.isEmpty()) {
+			gestures.remove(id);
+			return;
+		}
+		gestures.put(id, List.copyOf(keys));
+	}
+
+	// ─ 写入操作 ─
 
 	public void setClass(ClassType type) {
 		this.classType = (type == null) ? ClassType.NONE : type;
 	}
 
-	/** 位阶会被夹在 0~9，避免任何来源写出越界值。 */
+	/** 位阶变化时清空熟练度；合法性与夹取由服务端入口负责。 */
 	public void setTier(int value) {
-		this.tier = clampTier(value);
+		int next = clampTier(value);
+		if (next != this.tier) {
+			this.exp = 0L;
+		}
+		this.tier = next;
 	}
 
 	public void addExp(long amount) {
@@ -99,6 +225,11 @@ public final class PlayerProfile {
 			return;
 		}
 		this.exp += amount;
+	}
+
+	/** 经验写入；上限由 {@code ProfileService} 归一化时按位阶夹取。 */
+	public void setExp(long value) {
+		this.exp = Math.max(0L, value);
 	}
 
 	/** 能量设置；下限固定为 0。上限见 {@code EnergyRules.max}  */
@@ -130,7 +261,6 @@ public final class PlayerProfile {
 		this.inspiration = Math.max(0, this.inspiration + amount);
 	}
 
-	/** 选中槽位：夹在数组容量内；「这个位阶能不能选这一格」由上层按位阶 + 加成校验。 */
 	public void selectSlot(int index) {
 		this.selectedSlot = Math.max(0, Math.min(SLOT_CAPACITY - 1, index));
 	}
@@ -147,11 +277,44 @@ public final class PlayerProfile {
 		nbt.putInt(KEY_ENERGY, energy);
 		nbt.putInt(KEY_INSPIRATION, inspiration);
 		nbt.putInt(KEY_SELECTED_SLOT, selectedSlot);
+
+		NbtList slotList = new NbtList();
+		for (String slot : slots) {
+			slotList.add(NbtString.of(slot));
+		}
+		nbt.put(KEY_SLOTS, slotList);
+
+		NbtList learnedList = new NbtList();
+		for (String id : learned) {
+			learnedList.add(NbtString.of(id));
+		}
+		nbt.put(KEY_LEARNED, learnedList);
+
+		NbtCompound incantationNbt = new NbtCompound();
+		incantations.forEach(incantationNbt::putString);
+		nbt.put(KEY_INCANTATIONS, incantationNbt);
+
+		NbtCompound gestureNbt = new NbtCompound();
+		gestures.forEach((id, keys) -> {
+			NbtList keyList = new NbtList();
+			for (String key : keys) {
+				keyList.add(NbtString.of(key));
+			}
+			gestureNbt.put(id, keyList);
+		});
+		nbt.put(KEY_GESTURES, gestureNbt);
+
 		return nbt;
 	}
 
-	/** 全部字段的唯一读取入口。 */
+	/** 唯一读取入口；比 {@link #DATA_VERSION} 新的存档只警告，不认识的字段丢弃。 */
 	public void fromNbt(NbtCompound nbt) {
+		int version = nbt.contains(KEY_VERSION, NbtElement.INT_TYPE) ? nbt.getInt(KEY_VERSION) : 1;
+		if (version > DATA_VERSION) {
+			LOGGER.warn("Player profile data version {} is newer than supported {}; unknown fields are ignored",
+				version, DATA_VERSION);
+		}
+
 		if (nbt.contains(KEY_CLASS, NbtElement.STRING_TYPE)) {
 			String raw = nbt.getString(KEY_CLASS);
 			try {
@@ -168,6 +331,11 @@ public final class PlayerProfile {
 		selectedSlot = nbt.contains(KEY_SELECTED_SLOT)
 			? Math.max(0, Math.min(SLOT_CAPACITY - 1, nbt.getInt(KEY_SELECTED_SLOT)))
 			: 0;
+
+		readSlots(nbt);
+		readLearned(nbt);
+		readIncantations(nbt);
+		readGestures(nbt);
 	}
 
 	/** 重生 / 换维度时，把旧对象的数据搬到新对象上。 */
@@ -181,6 +349,78 @@ public final class PlayerProfile {
 		this.energy = other.energy;
 		this.inspiration = other.inspiration;
 		this.selectedSlot = other.selectedSlot;
+
+		System.arraycopy(other.slots, 0, this.slots, 0, SLOT_CAPACITY);
+		this.learned.clear();
+		this.learned.addAll(other.learned);
+		this.incantations.clear();
+		this.incantations.putAll(other.incantations);
+		this.gestures.clear();
+		other.gestures.forEach((id, keys) -> this.gestures.put(id, List.copyOf(keys)));
+	}
+
+	// ─ 内部 ─
+
+	private void readSlots(NbtCompound nbt) {
+		clearSlots();
+		if (!nbt.contains(KEY_SLOTS, NbtElement.LIST_TYPE)) {
+			return;
+		}
+		NbtList list = nbt.getList(KEY_SLOTS, NbtElement.STRING_TYPE);
+		int size = Math.min(list.size(), SLOT_CAPACITY);
+		for (int i = 0; i < size; i++) {
+			slots[i] = normalizeId(list.getString(i));
+		}
+	}
+
+	private void readLearned(NbtCompound nbt) {
+		learned.clear();
+		if (!nbt.contains(KEY_LEARNED, NbtElement.LIST_TYPE)) {
+			return;
+		}
+		NbtList list = nbt.getList(KEY_LEARNED, NbtElement.STRING_TYPE);
+		for (int i = 0; i < list.size(); i++) {
+			String id = normalizeId(list.getString(i));
+			if (!id.isEmpty()) {
+				learned.add(id);
+			}
+		}
+	}
+
+	private void readIncantations(NbtCompound nbt) {
+		incantations.clear();
+		if (!nbt.contains(KEY_INCANTATIONS, NbtElement.COMPOUND_TYPE)) {
+			return;
+		}
+		NbtCompound compound = nbt.getCompound(KEY_INCANTATIONS);
+		for (String id : compound.getKeys()) {
+			String text = compound.getString(id);
+			if (!text.isEmpty()) {
+				incantations.put(id, text);
+			}
+		}
+	}
+
+	private void readGestures(NbtCompound nbt) {
+		gestures.clear();
+		if (!nbt.contains(KEY_GESTURES, NbtElement.COMPOUND_TYPE)) {
+			return;
+		}
+		NbtCompound compound = nbt.getCompound(KEY_GESTURES);
+		for (String id : compound.getKeys()) {
+			NbtList list = compound.getList(id, NbtElement.STRING_TYPE);
+			List<String> keys = new ArrayList<>(list.size());
+			for (int i = 0; i < list.size(); i++) {
+				keys.add(list.getString(i));
+			}
+			if (!keys.isEmpty()) {
+				gestures.put(id, List.copyOf(keys));
+			}
+		}
+	}
+
+	private static String normalizeId(String id) {
+		return (id == null) ? "" : id.trim();
 	}
 
 	/** 把位阶夹回合法区间；每次写入或读到旧值后都应该调用一次。 */

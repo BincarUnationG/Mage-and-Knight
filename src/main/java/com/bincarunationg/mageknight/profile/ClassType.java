@@ -7,9 +7,20 @@ package com.bincarunationg.mageknight.profile;
  */
 public enum ClassType {
 	/** 无职业（普通人）。 */
-	NONE,
+	NONE("mk.class.none"),
 	/** 魔法师。 */
-	MAGE,
+	MAGE("mk.class.mage"),
 	/** 骑士。 */
-	KNIGHT
+	KNIGHT("mk.class.knight");
+
+	private final String translationKey;
+
+	ClassType(String translationKey) {
+		this.translationKey = translationKey;
+	}
+
+	/** 语言键；由枚举自己持有，改名不会静默丢键。 */
+	public String translationKey() {
+		return translationKey;
+	}
 }

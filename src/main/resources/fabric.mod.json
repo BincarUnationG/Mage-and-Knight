@@ -3,14 +3,10 @@
 	"id": "mage-and-knight",
 	"version": "${version}",
 	"name": "Mage-and-Knight",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"description": "Classes (mage/knight), tiers 9-0, energy, spell slots: a western-fantasy cultivation system.",
 	"authors": [
 		"BincarUnationG"
 	],
-	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
-	},
 	"license": "MIT",
 	"icon": "assets/mage-and-knight/icon.png",
 	"environment": "*",
@@ -20,17 +16,10 @@
 		],
 		"client": [
 			"com.bincarunationg.mageknight.client.MageAndKnightClient"
-		],
-		"fabric-datagen": [
-			"com.bincarunationg.mageknight.client.MageAndKnightDataGenerator"
 		]
 	},
 	"mixins": [
-		"mage-and-knight.mixins.json",
-		{
-			"config": "mage-and-knight.client.mixins.json",
-			"environment": "client"
-		}
+		"mage-and-knight.mixins.json"
 	],
 	"depends": {
 		"fabricloader": ">=0.20.1",
